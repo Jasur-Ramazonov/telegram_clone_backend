@@ -156,4 +156,4 @@ The repository contains no tests: `authentication/tests.py`, `telegram/tests.py`
   - The WebSocket middleware sets `AnonymousUser` for a missing or invalid token and the consumer does not reject it.
   - Sign-up issues tokens before the phone number is verified, and `auth_status` is not enforced elsewhere.
   - `CORS_ALLOW_ALL_ORIGINS` is enabled together with `CORS_ALLOW_CREDENTIALS`.
-- The project has four commits and is a work in progress.
+- The project has only a few commits and is a work in progress.
