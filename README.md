@@ -57,7 +57,8 @@ Authentication, mounted under `/auth/`:
 | PUT, DELETE | `/auth/upload/` | Upload (`photo`) or delete the profile photo |
 | POST | `/auth/login/` | Log in with `phone_number` and `password` (public) |
 | PUT | `/auth/reset-password/` | Set a new password |
-| POST | `/auth/forgot-password/` | Request a code for a phone number (public) |
+| POST | `/auth/forgot-password/` | Send a confirmation code to a phone number; always answers the same way and returns no tokens (public, rate limited) |
+| POST | `/auth/forgot-password/confirm/` | Set a new password with `phone_number`, `code` and `password`; the code is single-use; returns JWT tokens (public, rate limited) |
 | POST | `/auth/refresh-token/` | Refresh the access token (simplejwt) |
 | POST | `/auth/logout/` | Blacklist the refresh token (read from the `refresh_token` cookie) |
 | GET | `/auth/me/` | Current user |
@@ -142,17 +143,22 @@ Requirements: Python 3.13 and a PostgreSQL server that accepts SSL connections (
 
 ## Tests
 
-The repository contains no tests: `authentication/tests.py`, `telegram/tests.py` and `shared/tests.py` are empty Django templates.
+`authentication/tests.py` covers the forgot-password flow (no tokens leaked, same answer for unknown numbers, wrong, expired and reused codes, weak password, rate limiting). Run it with:
+
+```
+python manage.py test authentication
+```
+
+It needs the same PostgreSQL configuration as the app. `telegram/tests.py` and `shared/tests.py` are still empty Django templates.
 
 ## Limitations
 
 - The confirmation code is not sent by SMS; it is printed to the server console.
-- No automated tests, Docker configuration, CI or license file.
+- Test coverage is limited to the forgot-password flow. No Docker configuration or CI.
 - Several endpoints (chat creation and deletion, message creation, message listing) do not check that the current user belongs to the chat, and the WebSocket consumer does not verify chat membership.
 - `/telegram/delete-chat/` is routed without an id parameter, so the destroy view cannot resolve a chat; it is not documented above as a working endpoint.
 - `ChatConsumer.disconnect` references an attribute that is never set (`self.receiver`), so disconnect handling is incomplete.
 - Known security issues, not yet fixed:
-  - `POST /auth/forgot-password/` returns JWT tokens for a phone number without verifying a code, so it must not be used outside local development.
   - The WebSocket middleware sets `AnonymousUser` for a missing or invalid token and the consumer does not reject it.
   - Sign-up issues tokens before the phone number is verified, and `auth_status` is not enforced elsewhere.
   - `CORS_ALLOW_ALL_ORIGINS` is enabled together with `CORS_ALLOW_CREDENTIALS`.
