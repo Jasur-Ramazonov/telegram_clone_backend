@@ -3,6 +3,7 @@ from datetime import datetime
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework import generics
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -14,6 +15,7 @@ from .serializers import (
     LoginSerializer,
     ResetPasswordSerializer,
     ForgotPasswordSerializer,
+    ForgotPasswordConfirmSerializer,
     LogoutSerializer,
     UserSerializer,
 )
@@ -144,15 +146,33 @@ class ResetPasswordView(APIView):
 
 class ForgotPasswordView(APIView):
     permission_classes = (AllowAny,)
+    throttle_classes = (ScopedRateThrottle,)
+    throttle_scope = 'password_reset'
 
     def post(self,request):
         serializer = ForgotPasswordSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         serializer.save()
-        data = serializer.data
+        # Same answer whether or not the number is registered.
         return Response({
             "success": True,
-            "data": data
+            "message": "If the phone number is registered, a code was sent."
+        },200)
+
+
+class ForgotPasswordConfirmView(APIView):
+    permission_classes = (AllowAny,)
+    throttle_classes = (ScopedRateThrottle,)
+    throttle_scope = 'password_reset'
+
+    def post(self,request):
+        serializer = ForgotPasswordConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        return Response({
+            "success": True,
+            "message": "Your password is reset!",
+            "data": user.get_token()
         },200)
 
 class LogoutView(APIView):

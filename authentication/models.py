@@ -1,4 +1,4 @@
-import random
+import secrets
 import uuid
 
 from datetime import datetime, timedelta
@@ -33,7 +33,7 @@ class User(AbstractUser,BaseModel):
         return f"{self.id}"
 
     def create_code(self,phone_number:str=None):
-        code = "".join([str(random.randint(0,9)) for _ in range(4)])
+        code = "".join(secrets.choice("0123456789") for _ in range(4))
         UserConfirmation.objects.create(user_id=self.id,code=code)
         print("to:",phone_number)
         print("code",code)

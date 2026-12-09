@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError, PermissionDenied
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -232,39 +234,67 @@ class ResetPasswordSerializer(serializers.Serializer):
 
 
 class ForgotPasswordSerializer(serializers.Serializer):
+    """Step 1: send a confirmation code. Never returns tokens."""
     phone_number = serializers.CharField(required=True)
 
-    def create(self, validated_data):
-        user = validated_data['user']
-        user.create_code()
-        return validated_data
-
-
-    def validate(self,data):
-        phone_number = data.get("phone_number",None)
-        user = User.objects.filter(phone_number=phone_number).first()
-        if not user:
-            raise ValidationError({
-                "success": False,
-                "message": "User not found!"
-            })
-        elif not phone_number:
-            raise ValidationError({
-                "success": False,
-                "message": "Password id required field"
-            })
-        elif not check_phone_number(phone_number):
+    def validate_phone_number(self, value):
+        if not check_phone_number(value):
             raise ValidationError({
                 "success": False,
                 "message": "Phone number is invalid!"
             })
+        return value
+
+    def create(self, validated_data):
+        user = User.objects.filter(phone_number=validated_data['phone_number']).first()
+        if user:
+            user.create_code(user.phone_number)
+        return validated_data
+
+
+class ForgotPasswordConfirmSerializer(serializers.Serializer):
+    """Step 2: a valid, unused code sets the new password and returns tokens."""
+    phone_number = serializers.CharField(required=True)
+    code = serializers.CharField(required=True, max_length=4)
+    password = serializers.CharField(required=True, min_length=8, write_only=True)
+
+    def validate(self, data):
+        phone_number = data['phone_number']
+        if not check_phone_number(phone_number):
+            raise ValidationError({
+                "success": False,
+                "message": "Phone number is invalid!"
+            })
+        if not check_password(data['password']):
+            raise ValidationError({
+                "success": False,
+                "password": "Password is invalid"
+            })
+        user = User.objects.filter(phone_number=phone_number).first()
+        confirmation = None
+        if user:
+            confirmation = user.confirmations.filter(
+                code=data['code'],
+                is_confirmed=False,
+                expiration_time__gte=datetime.now(),
+            ).order_by('-created_time').first()
+        if not confirmation:
+            raise ValidationError({
+                "success": False,
+                "message": "Code is invalid or expired!"
+            })
         data['user'] = user
+        data['confirmation'] = confirmation
         return data
 
-    def to_representation(self, instance):
-        data = super(ForgotPasswordSerializer,self).to_representation(instance)
-        data.update(instance['user'].get_token())
-        return data
+    def create(self, validated_data):
+        user = validated_data['user']
+        confirmation = validated_data['confirmation']
+        confirmation.is_confirmed = True
+        confirmation.save()
+        user.set_password(validated_data['password'])
+        user.save()
+        return user
 
 class LogoutSerializer(serializers.Serializer):
     refresh = serializers.CharField()
